@@ -16,6 +16,31 @@ ovolesti 0.0.2 (unreleased)
      volume (P, WALK_LEN, ERROR, SEED) now raise an error: pass 'SoB' as
      ALGORITHM to keep the old algorithm.
 
+  ** HPolytope.sample has a new signature, sample (P, N, DENSITY, Name,
+     Value, ...), following the R package.  The optional DENSITY, a struct
+     with R's field names (in any case) or just the name of the
+     distribution, selects the uniform (default), Gaussian or exponential
+     distribution; the options 'walk', 'walk_length', 'nburns',
+     'starting_point', 'L' and 'seed' set the random walk.  If an option is
+     given more than once, the last value is used, with a warning.  A
+     second output, [PTS, INFO] = sample (...), records every setting the
+     call used, defaults included: the density and its parameters, the
+     walk, WALK_LENGTH, NBURNS, the starting point, the step scale L and
+     the seed (also when it was taken from the clock), so that any call can
+     be repeated.  Unlike in the R package, the exponential distribution
+     has no 'variance': its density is proportional to exp (-BIAS' * x),
+     and R's (BIAS, VARIANCE) is passed as BIAS / VARIANCE.  Walks:
+     'cdhr', 'rdhr', 'ball_walk', 'billiard' (the default for uniform
+     sampling), 'dikin', 'vaidya', 'john' and 'exact_hmc'.  Calls of the
+     old form sample (P, WALK_LEN, NUM_POINTS, ...) now raise an error.
+
+  ** Built against volesti 3a51cd9c, which fixes two sampling bugs found
+     while writing the new sample interface: the exponential distribution
+     was sampled close to the uniform one (exact HMC), and the 'dikin',
+     'vaidya' and 'john' walks ignored the seed.  volesti now uses HiGHS
+     instead of lp_solve for its LP fallback; ovolesti builds without
+     either, as before.
+
   ** HPolytope.sample and HPolytope.volume now raise an error for an empty,
      flat (no interior) or unbounded polytope.  Previously these crashed the
      whole Octave session or returned meaningless numbers.  The check solves

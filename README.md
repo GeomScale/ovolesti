@@ -84,9 +84,16 @@ vol = volume (P)
 ## the log-volume
 [vol, logvol] = volume (P, 'SoB', [], [], 42, 'rdhr')
 
-## Draw 100 uniform samples
-pts = sample (P, 10, 100, [0; 0]);
+## Draw 1000 uniform points (billiard walk, the default)
+pts = sample (P, 1000);
 plot (pts(1,:), pts(2,:), '.');
+
+## 1000 points from a Gaussian centred at (0.5, 0.5), by hit-and-run
+g = struct ('density', 'gaussian', 'variance', 0.1, 'mode', [0.5; 0.5]);
+pts = sample (P, 1000, g, 'walk', 'cdhr', 'walk_length', 5, 'seed', 42);
+
+## A distribution with default parameters can be given by name
+pts = sample (P, 1000, 'exponential');
 ```
 
 Run the test suite:

@@ -40,50 +40,18 @@ using namespace std;
 #include "random_walks/uniform_rdhr_walk.hpp"
 #include "random_walks/uniform_ball_walk.hpp"
 #include "random_walks/uniform_accelerated_billiard_walk.hpp"
+#include "random_walks/uniform_dikin_walk.hpp"
+#include "random_walks/uniform_vaidya_walk.hpp"
+#include "random_walks/uniform_john_walk.hpp"
+#include "random_walks/gaussian_cdhr_walk.hpp"
 #include "random_walks/gaussian_rdhr_walk.hpp"
+#include "random_walks/gaussian_ball_walk.hpp"
+#include "random_walks/gaussian_hamiltonian_monte_carlo_exact_walk.hpp"
+#include "random_walks/exponential_hamiltonian_monte_carlo_exact_walk.hpp"
 #include "volume/volume_sequence_of_balls.hpp"
 #include "volume/volume_cooling_balls.hpp"
 #include "volume/volume_cooling_gaussians.hpp"
 #include "generators/boost_random_number_generator.hpp"
-
-
-// ---------------------------------------------------------------------------
-//  uniform_sampling (extracted from volesti sampling/sampling.hpp to avoid
-//  pulling in CRHMC and ODE-solver dependency chains we don't need)
-// ---------------------------------------------------------------------------
-
-/// Generate N uniform samples from a polytope using a random walk.
-/// PushBackWalkPolicy is provided by volume/sampling_policies.hpp.
-template <typename WalkTypePolicy,
-          typename PointList,
-          typename Polytope,
-          typename RandomNumberGenerator,
-          typename Point>
-void
-uniform_sampling (PointList &randPoints,
-                  Polytope &P,
-                  RandomNumberGenerator &rng,
-                  const unsigned int &walk_len,
-                  const unsigned int &rnum,
-                  const Point &starting_point,
-                  unsigned int const& nburns)
-{
-  typedef typename WalkTypePolicy::template Walk
-          <Polytope, RandomNumberGenerator> walk;
-
-  PushBackWalkPolicy push_back_policy;
-  Point p = starting_point;
-
-  typedef RandomPointGenerator<walk> RandomPointGenerator;
-  if (nburns > 0)
-    {
-      RandomPointGenerator::apply (P, p, nburns, walk_len, randPoints,
-                                   push_back_policy, rng);
-      randPoints.clear ();
-    }
-  RandomPointGenerator::apply (P, p, rnum, walk_len, randPoints,
-                               push_back_policy, rng);
-}
 
 
 typedef Cartesian<double>                 Kernel;
@@ -163,30 +131,111 @@ compute_inner_ball (HPoly &P, const char *scope)
 //  Method dispatchers
 // ---------------------------------------------------------------------------
 
+// The burn-in-then-sample loop of volesti's sampling/sampling.hpp, which
+// cannot be included: its CRHMC part needs Eigen's unsupported modules.
+// APPLY (k) appends k points of the walk to PTS, continuing from the current
+// point; as in volesti, each call builds a new walk object.
+template <typename Apply>
+static void
+burn_in_and_sample (Apply apply, unsigned int nburns,
+                    unsigned int num_points, list<Point> &pts)
+{
+  if (nburns > 0)
+    {
+      apply (nburns);
+      pts.clear ();
+    }
+  apply (num_points);
+}
+
+// Uniform distribution.  PARAMS holds the walk's parameters, if it has any.
+template <typename WalkType, typename... Params>
+static void
+sample_uniform (HPoly &P, Point &p, RNG &rng, unsigned int walk_len,
+                unsigned int nburns, unsigned int num_points,
+                list<Point> &pts, const Params &...params)
+{
+  typedef RandomPointGenerator
+          <typename WalkType::template Walk<HPoly, RNG>> Generator;
+  PushBackWalkPolicy policy;
+  burn_in_and_sample ([&] (unsigned int k)
+                      {
+                        Generator::apply (P, p, k, walk_len, pts, policy,
+                                          rng, params...);
+                      }, nburns, num_points, pts);
+}
+
+// Spherical Gaussian exp (-a ||x||^2): the mode is at the origin.
+template <typename WalkType, typename... Params>
+static void
+sample_gaussian (HPoly &P, Point &p, RNG &rng, double a,
+                 unsigned int walk_len, unsigned int nburns,
+                 unsigned int num_points, list<Point> &pts,
+                 const Params &...params)
+{
+  typedef GaussianRandomPointGenerator
+          <typename WalkType::template Walk<HPoly, RNG>> Generator;
+  PushBackWalkPolicy policy;
+  burn_in_and_sample ([&] (unsigned int k)
+                      {
+                        Generator::apply (P, p, a, k, walk_len, pts, policy,
+                                          rng, params...);
+                      }, nburns, num_points, pts);
+}
+
+// Exponential exp (-c' x / T).
+template <typename WalkType, typename Params>
+static void
+sample_exponential (HPoly &P, Point &p, RNG &rng, const Point &c, double T,
+                    unsigned int walk_len, unsigned int nburns,
+                    unsigned int num_points, list<Point> &pts,
+                    const Params &params)
+{
+  typedef ExponentialRandomPointGenerator
+          <typename WalkType::template Walk<HPoly, RNG>> Generator;
+  PushBackWalkPolicy policy;
+  burn_in_and_sample ([&] (unsigned int k)
+                      {
+                        Generator::apply (P, p, c, T, k, walk_len, pts,
+                                          policy, rng, params);
+                      }, nburns, num_points, pts);
+}
+
+static Matrix
+point_to_column (const Point &p)
+{
+  Matrix M (p.dimension (), 1);
+  for (unsigned int i = 0; i < p.dimension (); ++i)
+    M(i) = p[i];
+  return M;
+}
+
+// Returns the points, then the starting point, the step scale L ([] for the
+// walks without one) and the Gaussian mode ([] for the other densities).
 static octave_value_list
 do_sample (const octave_value_list &args)
 {
   // --- unpack arguments ---
-  // args(0): method, args(1): A, args(2): b, args(3): walk_len,
-  // args(4): num_points, args(5): starting_point, args(6): seed
+  // args(0): method, args(1): A, args(2): b, args(3): n, args(4): walk,
+  // args(5): walk_len, args(6): nburns, args(7): starting point ([] for the
+  // Chebyshev center), args(8): L ([] for the default), args(9): seed,
+  // args(10): density, args(11): variance, args(12): mode ([] for the
+  // Chebyshev center), args(13): bias.  HPolytope.m has validated them all,
+  // checked that the walk supports the density, and always gives a seed.
   Matrix A_oct = args(1).matrix_value ();
   Matrix b_oct = args(2).matrix_value ();
-  unsigned int walk_len = args(3).uint_value ();
-  unsigned int num_points = args(4).uint_value ();
-  double seed = args(6).double_value ();
-
-  // Check for empty starting point (args(5))
-  bool have_start = false;
-  Eigen::VectorXd start_vec;
-  if (args(5).is_matrix_type ())
-    {
-      Matrix start_oct = args(5).matrix_value ();
-      if (start_oct.numel () > 0)
-        {
-          start_vec = oct_to_eigen_vector (start_oct);
-          have_start = true;
-        }
-    }
+  unsigned int num_points = args(3).uint_value ();
+  string walk = args(4).string_value ();
+  unsigned int walk_len = args(5).uint_value ();
+  unsigned int nburns = args(6).uint_value ();
+  Matrix start_oct = args(7).matrix_value ();
+  bool have_L = ! args(8).isempty ();
+  double L = have_L ? args(8).double_value () : 0.0;
+  double seed = args(9).double_value ();
+  string density = args(10).string_value ();
+  double variance = args(11).double_value ();
+  Matrix mode_oct = args(12).matrix_value ();
+  Matrix bias_oct = args(13).matrix_value ();
 
   // --- construct HPolytope ---
   Eigen::MatrixXd Ae = oct_to_eigen_matrix (A_oct);
@@ -194,42 +243,128 @@ do_sample (const octave_value_list &args)
   unsigned int d = static_cast<unsigned int> (Ae.cols ());
   HPoly P (d, Ae, be);
 
-  // --- interior point ---
-  // HPolytope.m has checked the size and finiteness of STARTING_POINT, so
-  // volesti can only reject it for not being strictly inside.
-  Point start_pt (d);
-  if (have_start)
+  // --- Chebyshev ball and starting point ---
+  // The ball is computed also when a starting point is given, as in the R
+  // package: the default step scales derive from its radius.
+  compute_inner_ball (P, "HPolytope.sample");
+  Point center = P.InnerBall ().first;
+  Point start = center;
+  if (start_oct.numel () > 0)
     {
-      start_pt = eigen_to_point (start_vec);
-      try
-        {
-          P.set_interior_point (start_pt);
-        }
-      catch (const std::invalid_argument &)
-        {
-          error ("HPolytope.sample: STARTING_POINT must lie strictly "
-                 "inside the polytope.");
-        }
+      start = eigen_to_point (oct_to_eigen_vector (start_oct));
+      if (! P.is_strictly_in (start))
+        error ("HPolytope.sample: STARTING_POINT must lie strictly "
+               "inside the polytope.");
     }
-  else
+
+  bool gaussian = (density == "gaussian");
+  double a = 1.0 / (2.0 * variance);
+  Point mode (d);
+  if (gaussian)
+    mode = (mode_oct.numel () > 0)
+           ? eigen_to_point (oct_to_eigen_vector (mode_oct)) : center;
+
+  // --- step scale ---
+  // The walk always gets L explicitly, so that the value used can be
+  // returned.  Without the user's L it is volesti's own default, computed by
+  // the same expressions the walks use: their constructors with parameters
+  // differ from the default ones only in taking L.
+  bool has_L = (walk != "cdhr" && walk != "rdhr");
+  if (has_L && ! have_L)
     {
-      compute_inner_ball (P, "HPolytope.sample");
-      start_pt = P.InnerBall ().first;
+      if (walk == "ball_walk")
+        L = gaussian ? GaussianBallWalk::Walk<HPoly, RNG>::compute_delta (P, a)
+                     : BallWalk::Walk<HPoly, RNG>::compute_delta (P);
+      else if (walk == "billiard" || walk == "exact_hmc")
+        L = compute_diameter<HPoly>::compute<double> (P);
+      else  // dikin, vaidya, john: the radius of the Chebyshev ball
+        L = P.InnerBall ().second;
     }
 
   // --- random number generator ---
   RNG rng (d);
-  if (seed >= 0)
-    rng.set_seed (static_cast<unsigned> (seed));
+  rng.set_seed (static_cast<unsigned> (seed));
 
   // --- sample ---
-  list<Point> randPoints;
-  uniform_sampling<CDHRWalk> (randPoints, P, rng,
-                              walk_len, num_points, start_pt, 0);
+  list<Point> pts;
+  Point p = start;
+  if (density == "uniform")
+    {
+      if (walk == "cdhr")
+        sample_uniform<CDHRWalk> (P, p, rng, walk_len, nburns, num_points,
+                                  pts);
+      else if (walk == "rdhr")
+        sample_uniform<RDHRWalk> (P, p, rng, walk_len, nburns, num_points,
+                                  pts);
+      else if (walk == "ball_walk")
+        sample_uniform<BallWalk> (P, p, rng, walk_len, nburns, num_points,
+                                  pts, BallWalk::parameters (L, true));
+      else if (walk == "billiard")
+        sample_uniform<AcceleratedBilliardWalk>
+          (P, p, rng, walk_len, nburns, num_points, pts,
+           AcceleratedBilliardWalk::parameters (L, true));
+      else if (walk == "dikin")
+        sample_uniform<DikinWalk> (P, p, rng, walk_len, nburns, num_points,
+                                   pts, DikinWalk::parameters (L, true));
+      else if (walk == "vaidya")
+        sample_uniform<VaidyaWalk> (P, p, rng, walk_len, nburns, num_points,
+                                    pts, VaidyaWalk::parameters (L, true));
+      else if (walk == "john")
+        sample_uniform<JohnWalk> (P, p, rng, walk_len, nburns, num_points,
+                                  pts, JohnWalk::parameters (L, true));
+      else
+        error ("HPolytope.sample: unknown random walk '%s'.", walk.c_str ());
+    }
+  else if (gaussian)
+    {
+      // volesti's Gaussian walks have the mode at the origin: shift P and
+      // the starting point by the mode, then shift the points back (as the
+      // R package does)
+      P.shift (mode.getCoefficients ());
+      p = start - mode;
+      if (walk == "cdhr")
+        sample_gaussian<GaussianCDHRWalk> (P, p, rng, a, walk_len, nburns,
+                                           num_points, pts);
+      else if (walk == "rdhr")
+        sample_gaussian<GaussianRDHRWalk> (P, p, rng, a, walk_len, nburns,
+                                           num_points, pts);
+      else if (walk == "ball_walk")
+        sample_gaussian<GaussianBallWalk>
+          (P, p, rng, a, walk_len, nburns, num_points, pts,
+           GaussianBallWalk::parameters (L, true));
+      else if (walk == "exact_hmc")
+        sample_gaussian<GaussianHamiltonianMonteCarloExactWalk>
+          (P, p, rng, a, walk_len, nburns, num_points, pts,
+           GaussianHamiltonianMonteCarloExactWalk::parameters (L, true, 0,
+                                                               false));
+      else
+        error ("HPolytope.sample: the '%s' walk does not support the "
+               "gaussian distribution.", walk.c_str ());
+      for (auto &q : pts)
+        q += mode;
+    }
+  else if (density == "exponential")
+    {
+      // exp (-bias' x): volesti's temperature T is 1
+      Point c = eigen_to_point (oct_to_eigen_vector (bias_oct));
+      if (walk != "exact_hmc")
+        error ("HPolytope.sample: the '%s' walk does not support the "
+               "exponential distribution.", walk.c_str ());
+      sample_exponential<ExponentialHamiltonianMonteCarloExactWalk>
+        (P, p, rng, c, 1.0, walk_len, nburns, num_points, pts,
+         ExponentialHamiltonianMonteCarloExactWalk::parameters (L, true, 0,
+                                                                false));
+    }
+  else
+    error ("HPolytope.sample: unknown distribution '%s'.", density.c_str ());
 
   // --- return ---
   octave_value_list ret;
-  ret(0) = octave_value (point_list_to_matrix (randPoints));
+  ret(0) = octave_value (point_list_to_matrix (pts));
+  ret(1) = octave_value (point_to_column (start));
+  ret(2) = has_L ? octave_value (L) : octave_value (Matrix ());
+  ret(3) = gaussian ? octave_value (point_to_column (mode))
+                    : octave_value (Matrix ());
   return ret;
 }
 
@@ -384,9 +519,10 @@ Users should call the class methods @code{HPolytope.sample} and\n\
 
   if (method == "sample")
     {
-      if (args.length () != 7)
-        error ("__volesti_HPolytope__: 'sample' requires A, b, WALK_LEN, "
-               "NUM_POINTS, STARTING_POINT, SEED.");
+      if (args.length () != 14)
+        error ("__volesti_HPolytope__: 'sample' requires A, b, N, WALK, "
+               "WALK_LEN, NBURNS, STARTING_POINT, L, SEED, DENSITY, "
+               "VARIANCE, MODE, BIAS.");
     }
   else if (method == "volume")
     {
