@@ -29,7 +29,7 @@ VOLESTI_FLAGS  = -I$(VOLESTI_DIR)/include
 BUNDLED_FLAGS  = -I$(EXT_DIR) -I$(EXT_DIR)/arpack++/include
 
 # --- Compiler flags ---
-CXXFLAGS = -std=c++17 -O2 -DDISABLE_LPSOLVE \
+CXXFLAGS = -std=c++17 -O2 -DDISABLE_HIGHS \
            $(EIGEN_FLAGS) $(BOOST_FLAGS) $(SPECTRA_FLAGS) \
            $(VOLESTI_FLAGS) $(BUNDLED_FLAGS)
 

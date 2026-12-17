@@ -15,7 +15,7 @@
 #include "convex_bodies/ball.h"
 #include "convex_bodies/ballintersectconvex.h"
 #include "convex_bodies/hpolytope.h"
-#ifndef DISABLE_LPSOLVE
+#ifndef DISABLE_HIGHS
     #include "convex_bodies/vpolytope.h"
     #include "convex_bodies/vpolyintersectvpoly.h"
     #include "convex_bodies/zpolytope.h"
@@ -83,12 +83,12 @@ struct DikinWalk
         inline void apply(GenericPolytope &,
                           Point &p,   // a point to start
                           unsigned int const& walk_length,
-                          RandomNumberGenerator &)
+                          RandomNumberGenerator &rng)
         {
             for (auto j=0u; j<walk_length; ++j)
             {
                 VOLESTI_CHECK_INTERRUPT();
-                dikinw.doSample(_vec_point);
+                dikinw.doSample(_vec_point, rng);
             }
             p.set_coeffs(_vec_point);
         }
