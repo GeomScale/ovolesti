@@ -241,16 +241,16 @@ volume_cb (HPoly &P, RNG &rng, const string &walk, double error_tol,
            unsigned int walk_len, unsigned int d)
 {
   unsigned int win_len = 3 * d * d + 400;
-  if (walk == "CDHR")
+  if (walk == "cdhr")
     return volume_cooling_balls<CDHRWalk> (P, rng, error_tol, walk_len,
                                            win_len);
-  else if (walk == "RDHR")
+  else if (walk == "rdhr")
     return volume_cooling_balls<RDHRWalk> (P, rng, error_tol, walk_len,
                                            win_len);
-  else if (walk == "BaW")
+  else if (walk == "ball_walk")
     return volume_cooling_balls<BallWalk> (P, rng, error_tol, walk_len,
                                            win_len);
-  else if (walk == "Blrd")
+  else if (walk == "billiard")
     return volume_cooling_balls<AcceleratedBilliardWalk> (P, rng, error_tol,
                                                           walk_len, 300);
   error ("HPolytope.volume: unknown random walk '%s'.", walk.c_str ());
@@ -261,13 +261,13 @@ static double
 volume_cg (HPoly &P, RNG &rng, const string &walk, double error_tol,
            unsigned int walk_len)
 {
-  if (walk == "CDHR")
+  if (walk == "cdhr")
     return volume_cooling_gaussians<GaussianCDHRWalk> (P, rng, error_tol,
                                                        walk_len);
-  else if (walk == "RDHR")
+  else if (walk == "rdhr")
     return volume_cooling_gaussians<GaussianRDHRWalk> (P, rng, error_tol,
                                                        walk_len);
-  else if (walk == "BaW")
+  else if (walk == "ball_walk")
     return volume_cooling_gaussians<GaussianBallWalk> (P, rng, error_tol,
                                                        walk_len);
   error ("HPolytope.volume: the CG algorithm does not support the '%s' "
@@ -279,16 +279,16 @@ static double
 volume_sob (HPoly &P, RNG &rng, const string &walk, double error_tol,
             unsigned int walk_len)
 {
-  if (walk == "CDHR")
+  if (walk == "cdhr")
     return volume_sequence_of_balls<CDHRWalk> (P, rng, error_tol, walk_len,
                                                1);
-  else if (walk == "RDHR")
+  else if (walk == "rdhr")
     return volume_sequence_of_balls<RDHRWalk> (P, rng, error_tol, walk_len,
                                                1);
-  else if (walk == "BaW")
+  else if (walk == "ball_walk")
     return volume_sequence_of_balls<BallWalk> (P, rng, error_tol, walk_len,
                                                1);
-  else if (walk == "Blrd")
+  else if (walk == "billiard")
     return volume_sequence_of_balls<AcceleratedBilliardWalk> (P, rng,
                                                               error_tol,
                                                               walk_len, 1);

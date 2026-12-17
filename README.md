@@ -80,8 +80,9 @@ P = HPolytope (A, b);
 ## Volume estimate (cooling balls, the default)
 vol = volume (P)
 
-## Sequence of balls with the RDHR walk, fixed seed; also the log-volume
-[vol, logvol] = volume (P, 'SoB', [], [], 42, 'RDHR')
+## Sequence of balls with random-directions hit-and-run, fixed seed; also
+## the log-volume
+[vol, logvol] = volume (P, 'SoB', [], [], 42, 'rdhr')
 
 ## Draw 100 uniform samples
 pts = sample (P, 10, 100, [0; 0]);

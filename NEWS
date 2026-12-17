@@ -7,13 +7,14 @@ ovolesti 0.0.2 (unreleased)
      [VOL, LOGVOL] = volume (P, ALGORITHM, WALK_LEN, ERROR, SEED, RANDOM_WALK),
      and offers volesti's three volume algorithms: 'CB' (cooling balls, the
      new default), 'CG' (cooling Gaussians) and 'SoB' (sequence of balls,
-     the only one before).  RANDOM_WALK is 'CDHR', 'RDHR', 'BaW' (ball walk)
-     or 'Blrd' (accelerated billiard walk, not with 'CG').  Defaults follow
-     the R package: CB uses Blrd, WALK_LEN 1 and ERROR 0.1; CG uses CDHR, 1
-     and 0.1; SoB uses CDHR, floor (10 + d/10) and 1.  LOGVOL is the
-     logarithm of the volume.  Calls of the old form volume (P, WALK_LEN,
-     ERROR, SEED) now raise an error: pass 'SoB' as ALGORITHM to keep the
-     old algorithm.
+     the only one before).  RANDOM_WALK is 'cdhr', 'rdhr', 'ball_walk' or
+     'billiard' (volesti's accelerated billiard walk, not with 'CG'); R's
+     codes 'CDHR', 'RDHR', 'BaW', 'BiW' and 'aBiW' are accepted too.
+     Defaults follow the R package: CB uses billiard, WALK_LEN 1 and ERROR
+     0.1; CG uses cdhr, 1 and 0.1; SoB uses cdhr, floor (10 + d/10) and 1.
+     LOGVOL is the logarithm of the volume.  Calls of the old form
+     volume (P, WALK_LEN, ERROR, SEED) now raise an error: pass 'SoB' as
+     ALGORITHM to keep the old algorithm.
 
   ** HPolytope.sample and HPolytope.volume now raise an error for an empty,
      flat (no interior) or unbounded polytope.  Previously these crashed the

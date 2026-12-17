@@ -222,15 +222,19 @@ classdef HPolytope
     ## @var{random_walk} selects the random walk:
     ##
     ## @table @asis
-    ## @item @qcode{'CDHR'}
+    ## @item @qcode{'cdhr'}
     ## Coordinate-directions hit-and-run.
-    ## @item @qcode{'RDHR'}
+    ## @item @qcode{'rdhr'}
     ## Random-directions hit-and-run.
-    ## @item @qcode{'BaW'}
+    ## @item @qcode{'ball_walk'}
     ## Ball walk.
-    ## @item @qcode{'Blrd'}
-    ## Accelerated billiard walk.  It is not available with @qcode{'CG'}.
+    ## @item @qcode{'billiard'}
+    ## Billiard walk (volesti's accelerated billiard walk).  It is not
+    ## available with @qcode{'CG'}.
     ## @end table
+    ##
+    ## The R package's codes @qcode{'CDHR'}, @qcode{'RDHR'}, @qcode{'BaW'},
+    ## @qcode{'BiW'} and @qcode{'aBiW'} are accepted too.
     ##
     ## Names are case insensitive.  An omitted or empty argument takes its
     ## default, which depends on @var{algorithm} (d is the dimension):
@@ -238,9 +242,9 @@ classdef HPolytope
     ## @multitable @columnfractions 0.2 0.25 0.25 0.3
     ## @headitem @var{algorithm} @tab @var{random_walk} @tab @var{walk_len}
     ## @tab @var{error}
-    ## @item @qcode{'CB'} @tab @qcode{'Blrd'} @tab 1 @tab 0.1
-    ## @item @qcode{'CG'} @tab @qcode{'CDHR'} @tab 1 @tab 0.1
-    ## @item @qcode{'SoB'} @tab @qcode{'CDHR'} @tab @math{10 + d/10}, rounded
+    ## @item @qcode{'CB'} @tab @qcode{'billiard'} @tab 1 @tab 0.1
+    ## @item @qcode{'CG'} @tab @qcode{'cdhr'} @tab 1 @tab 0.1
+    ## @item @qcode{'SoB'} @tab @qcode{'cdhr'} @tab @math{10 + d/10}, rounded
     ## down @tab 1
     ## @end multitable
     ##
@@ -283,9 +287,9 @@ classdef HPolytope
       endif
       if (nargin < 6 || isempty (random_walk))
         if (strcmp (algorithm, 'CB'))
-          random_walk = 'Blrd';
+          random_walk = 'billiard';
         else
-          random_walk = 'CDHR';
+          random_walk = 'cdhr';
         endif
       endif
       if (! isCount (walk_len))
@@ -297,14 +301,15 @@ classdef HPolytope
         error ("HPolytope.volume: ERROR must be a positive finite scalar.");
       endif
       seed = checkSeed (seed, "HPolytope.volume");
-      random_walk = matchName (random_walk, {'CDHR', 'RDHR', 'BaW', 'Blrd'});
+      random_walk = matchWalk (random_walk, {'cdhr', 'rdhr', 'ball_walk', ...
+                                             'billiard'});
       if (isempty (random_walk))
-        error (strcat ("HPolytope.volume: RANDOM_WALK must be 'CDHR',", ...
-                       " 'RDHR', 'BaW' or 'Blrd'."));
+        error (strcat ("HPolytope.volume: RANDOM_WALK must be 'cdhr',", ...
+                       " 'rdhr', 'ball_walk' or 'billiard'."));
       endif
-      if (strcmp (algorithm, 'CG') && strcmp (random_walk, 'Blrd'))
+      if (strcmp (algorithm, 'CG') && strcmp (random_walk, 'billiard'))
         error (strcat ("HPolytope.volume: the CG algorithm does not", ...
-                       " support the 'Blrd' random walk."));
+                       " support the billiard walk."));
       endif
       checkPolytope (this.A, this.b, "HPolytope.volume");
 
@@ -331,6 +336,20 @@ function name = matchName (name, choices)
   else
     name = choices{idx};
   endif
+endfunction
+
+## Resolve a walk name: R's codes map to ovolesti's names, then NAME is matched
+## against CHOICES ignoring case.  Returns '' if nothing matches.
+function name = matchWalk (name, choices)
+  aliases = {'BaW', 'ball_walk'; 'BiW', 'billiard'; 'aBiW', 'billiard'; ...
+             'ExactHMC', 'exact_hmc'};
+  if (ischar (name) && isrow (name))
+    idx = find (strcmpi (name, aliases(:,1)), 1);
+    if (! isempty (idx))
+      name = aliases{idx,2};
+    endif
+  endif
+  name = matchName (name, choices);
 endfunction
 
 ## True if X is a real integer scalar that fits in a C++ unsigned int and is
