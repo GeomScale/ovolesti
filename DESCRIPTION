@@ -1,6 +1,6 @@
 Name: ovolesti
-Version: 0.0.1
-Date: 2026-10-14
+Version: 0.0.2
+Date: 2026-12-18
 Author: Vissarion Fisikopoulos <vissarion@users.noreply.github.com>
 Maintainer: Vissarion Fisikopoulos <vissarion@users.noreply.github.com>
 Title: Octave binding for volesti

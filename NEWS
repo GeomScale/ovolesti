@@ -1,7 +1,7 @@
 Summary of important user-visible changes for ovolesti.
 
-ovolesti 0.0.2 (unreleased)
-===========================
+ovolesti 0.0.2 (2026-12-18)
+============================
 
   ** HPolytope.volume has a new signature,
      [VOL, LOGVOL] = volume (P, ALGORITHM, WALK_LEN, ERROR, SEED, RANDOM_WALK),

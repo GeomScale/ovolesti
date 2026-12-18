@@ -48,9 +48,9 @@ additionally requires **cmake**, **git**, and **wget** (or **curl**).
 
 ### 3.1. Latest release
 
-Install the latest release (v0.0.1) from the Octave command prompt by typing
+Install the latest release (v0.0.2) from the Octave command prompt by typing
 ```
-pkg install "https://github.com/GeomScale/ovolesti/archive/refs/tags/v0.0.1.tar.gz"
+pkg install "https://github.com/GeomScale/ovolesti/archive/refs/tags/v0.0.2.tar.gz"
 ```
 
 ### 3.2. Latest dev version
